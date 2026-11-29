@@ -34,7 +34,7 @@ elif [[ $mode == menus ]]; then
         if [[ -s $tmp/shared ]]; then cat "$tmp/shared" >&2; echo '::error::上游插件安装文件重名' >&2; exit 1; fi
     done
 elif [[ $mode == runtime ]]; then
-    # 精确核对计时、USB 扫描及自动 APN，其他拨号源码保持官方提交。
+    # 精确核对计时、USB 扫描、自动 APN 及 IPv6 探测去重，其他拨号源码保持官方提交。
     scanner=application/modem_scan/src/modem_scand.c
     init=application/qmodem/files/etc/init.d/qmodem_init
     hotplug=application/qmodem/files/etc/hotplug.d/net/20-modem-net

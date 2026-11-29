@@ -28,6 +28,12 @@ SH
 cat > "$tmp/bin/jsonfilter" <<'SH'
 #!/bin/sh
 case "$*" in
+    *'@."ipv6-prefix"[0].address'*) [ -z "${PWRT_TEST_PREFIX_0:-}" ] || echo '2001:db8:1::' ;;
+    *'@."ipv6-prefix"[0].preferred'*) [ -z "${PWRT_TEST_PREFIX_0:-}" ] || echo "${PWRT_TEST_PREFIX_0%%:*}" ;;
+    *'@."ipv6-prefix"[0].valid'*) [ -z "${PWRT_TEST_PREFIX_0:-}" ] || echo "${PWRT_TEST_PREFIX_0#*:}" ;;
+    *'@."ipv6-prefix"[1].address'*) [ -z "${PWRT_TEST_PREFIX_1:-}" ] || echo '2001:db8:2::' ;;
+    *'@."ipv6-prefix"[1].preferred'*) [ -z "${PWRT_TEST_PREFIX_1:-}" ] || echo "${PWRT_TEST_PREFIX_1%%:*}" ;;
+    *'@."ipv6-prefix"[1].valid'*) [ -z "${PWRT_TEST_PREFIX_1:-}" ] || echo "${PWRT_TEST_PREFIX_1#*:}" ;;
     *'@.uptime'*) echo 120 ;;
     *'@.l3_device'*) echo eth2 ;;
     *'@.up'*) echo true ;;
@@ -99,4 +105,52 @@ PWRT_TEST_OPT=0; export PWRT_TEST_OPT
 PWRT_TEST_V6=0; export PWRT_TEST_V6
 check; check; check
 expect renew 1
-echo 'PASS multi-modem IPv4 gate, consecutive failures, renew, IPv6-only restart, cooldown and opt-out'
+
+# A delegated prefix nearing expiry is renewed proactively, at most every 300 seconds.
+PWRT_TEST_OPT=; PWRT_TEST_V6=1; PWRT_TEST_PREFIX_0='240:1200'
+export PWRT_TEST_OPT PWRT_TEST_V6 PWRT_TEST_PREFIX_0
+rm -rf "$tmp/state/6_1"
+: > "$tmp/actions"
+check; check
+expect renew 1
+printf '1430.00 0.00\n' > "$tmp/uptime"
+check
+expect renew 2
+expect ifdown 0
+
+# A working new prefix makes a deprecated old prefix harmless.
+PWRT_TEST_PREFIX_0='0:120'; PWRT_TEST_PREFIX_1='900:1200'
+export PWRT_TEST_PREFIX_0 PWRT_TEST_PREFIX_1
+: > "$tmp/actions"
+check; check; check
+expect renew 0
+expect ifdown 0
+
+# A deprecated prefix remains valid: renew it, but do not restart a healthy link.
+PWRT_TEST_PREFIX_1=; export PWRT_TEST_PREFIX_1
+check; check; check
+expect renew 1
+expect ifdown 0
+
+# When all known prefixes have expired, use the existing failure/renew/restart path.
+PWRT_TEST_PREFIX_0='0:0'; export PWRT_TEST_PREFIX_0
+check; check; check
+expect renew 2
+printf '1530.00 0.00\n' > "$tmp/uptime"
+check; check; check
+expect ifdown 1
+expect 'ifup 6_1v6' 1
+
+# The persistent service and --once runs share the same nonblocking lock.
+rm -rf "$tmp/state/6_1"
+: > "$tmp/actions"
+PWRT_TEST_PREFIX_0='240:1200'; export PWRT_TEST_PREFIX_0
+exec 8>"$tmp/state/watchdog.lock"
+flock -n 8
+check
+expect renew 0
+flock -u 8
+exec 8>&-
+check
+expect renew 1
+echo 'PASS multi-modem recovery, prefix lifetimes, duplicate-process lock and opt-out'

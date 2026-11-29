@@ -78,6 +78,12 @@ test_runtime_check_allows_only_the_expected_qmodem_fixes() {
     reject bash "$check" runtime "$TEST_TMP/root"
     ok sh "$ROOT/patches/qmodem/apply.sh" "$feed"
     ok bash "$check" runtime "$TEST_TMP/root"
+    local dial_probes="$feed/application/qmodem/files/usr/share/qmodem/modem_dial.sh"
+    assert_has "$dial_probes" 'pgrep -f "(^|/)rdisc6'
+    assert_has "$dial_probes" 'pgrep -f "(^|/)ndisc6'
+    cp "$dial_probes" "$TEST_TMP/once-probes"
+    ok sh "$ROOT/patches/qmodem/fix-qmodem-ipv6-probes.sh" "$feed"
+    assert_same "$dial_probes" "$TEST_TMP/once-probes"
     local defaults="$feed/application/qmodem/files/etc/uci-defaults/99-qmodem-usb"
     cp "$defaults" "$TEST_TMP/valid-defaults"
     printf '\n# unexpected USB defaults change\n' >> "$defaults"

@@ -4,6 +4,7 @@
 
 state_root=${PWRT_IPV6_STATE_ROOT:-/var/run/photonicat-qmodem-ipv6}
 interval=30
+prefix_renew_window=300
 
 number() {
     value=$(cat "$1" 2>/dev/null) || value=0
@@ -21,6 +22,37 @@ probe() {
     else
         ping -6 -I "$1" -c 1 -W 2 "$2" >/dev/null 2>&1
     fi
+}
+
+# No delegated prefix (or no finite lifetime) is normal for many cellular links.
+# Return 1 when every known prefix is near expiry, 2 when all have expired.
+prefix_lifecycle() {
+    prefix_index=0
+    near=0
+    expired=0
+    while [ "$prefix_index" -lt 16 ]; do
+        prefix=$(field "$1" "@.\"ipv6-prefix\"[$prefix_index].address")
+        [ -n "$prefix" ] || break
+        preferred=$(field "$1" "@.\"ipv6-prefix\"[$prefix_index].preferred")
+        valid=$(field "$1" "@.\"ipv6-prefix\"[$prefix_index].valid")
+        for lifetime in "$preferred" "$valid"; do
+            case "$lifetime" in '' ) ;; *[!0-9]*) return 0 ;; esac
+        done
+        [ -n "$valid" ] || return 0
+        if [ "$valid" -eq 0 ]; then
+            expired=1
+        elif { [ -n "$preferred" ] && [ "$preferred" -le "$prefix_renew_window" ]; } ||
+             { [ -n "$valid" ] && [ "$valid" -le "$prefix_renew_window" ]; }; then
+            near=1
+        else
+            return 0
+        fi
+        prefix_index=$((prefix_index + 1))
+    done
+    [ "$prefix_index" -lt 16 ] || return 0
+    [ "$near" -eq 0 ] || return 1
+    [ "$expired" -eq 0 ] || return 2
+    return 0
 }
 
 check_modem() {
@@ -49,12 +81,32 @@ check_modem() {
 
     state=$state_root/$id
     mkdir -p "$state" || return 0
+    prefix_lifecycle "$v6_status"
+    prefix_status=$?
+    link_healthy=0
     if ip -6 route show default dev "$device" | grep -q '^default' &&
        ip -6 addr show dev "$device" scope global | grep -Eq '^[[:space:]]*inet6 ' &&
        { probe "$device" 2400:3200::1 || probe "$device" 2001:4860:4860::8888; }; then
+        link_healthy=1
+    fi
+    if [ "$link_healthy" -eq 1 ] && [ "$prefix_status" -ne 2 ]; then
         : > "$state/seen_healthy"
         printf '0\n' > "$state/failures"
         rm -f "$state/renewed"
+        if [ "$prefix_status" -eq 1 ]; then
+            now=$(cut -d. -f1 "${PWRT_IPV6_UPTIME_FILE:-/proc/uptime}")
+            last_prefix_renew=$(number "$state/prefix_renewed")
+            if { [ "$last_prefix_renew" -eq 0 ] ||
+                 [ $((now - last_prefix_renew)) -ge "$prefix_renew_window" ]; } &&
+               { ping -I "$device" -c 1 -W 2 223.5.5.5 >/dev/null 2>&1 ||
+                 ping -I "$device" -c 1 -W 2 1.1.1.1 >/dev/null 2>&1; }; then
+                ubus -S call "network.interface.$v6" renew >/dev/null 2>&1 || :
+                logger -t qmodem-ipv6 "${id}: IPv6 前缀有效期不足 ${prefix_renew_window} 秒，尝试续约 ${v6}"
+                printf '%s\n' "$now" > "$state/prefix_renewed"
+            fi
+        else
+            rm -f "$state/prefix_renewed"
+        fi
         return
     fi
     # An IPv4-only carrier can leave a stale IPv6 UCI interface. Recover only
@@ -98,7 +150,14 @@ check_all() {
 }
 
 case "$1" in
+    --once|'') ;;
+    *) echo "Usage: $0 [--once]" >&2; exit 2 ;;
+esac
+mkdir -p "$state_root" || exit 0
+exec 9>"$state_root/watchdog.lock" || exit 0
+flock -n 9 || exit 0
+
+case "$1" in
     --once) check_all ;;
     '') while :; do check_all; sleep "$interval"; done ;;
-    *) echo "Usage: $0 [--once]" >&2; exit 2 ;;
 esac

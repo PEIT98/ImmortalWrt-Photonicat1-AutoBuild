@@ -6,11 +6,12 @@
 
 | 文件 | 作用 |
 | --- | --- |
-| [apply.sh](apply.sh) | 构建和源码校验共用入口，应用计时修复、USB 适配及自动 APN |
+| [apply.sh](apply.sh) | 构建和源码校验共用入口，应用计时修复、USB 适配、自动 APN 及 IPv6 探测去重 |
 | [fix-qmodem-monotonic-clock.sh](fix-qmodem-monotonic-clock.sh) | 保留单调时钟修复，避免系统校时回拨卡住扫描队列和超时等待 |
 | [fix-qmodem-usb.sh](fix-qmodem-usb.sh) | 原生开机延时扫描限定为 USB，网卡热插拔跳过 PCIe，安装下方默认值 |
 | [fix-qmodem-auto-apn.sh](fix-qmodem-auto-apn.sh) | 构建时在上游 AT 拨号入口接入自动 APN 片段 |
 | [auto-apn.sh](auto-apn.sh) | APN 为空或 auto 时读取当前 PDP；不写入 UCI |
+| [fix-qmodem-ipv6-probes.sh](fix-qmodem-ipv6-probes.sh) | QModem RA/NDP 探测进程仍在运行时跳过同网卡重复启动 |
 | [fix-qmodem-isp-name.sh](fix-qmodem-isp-name.sh) | 映射 Fibocom、Quectel 已知运营商代码，仅影响 SIM 信息显示 |
 | [usb-defaults.sh](usb-defaults.sh) | 安装为 `/etc/uci-defaults/99-qmodem-usb`，首启设置原生扫描和 AT 工具 |
 
@@ -45,6 +46,8 @@ QMI、MBIM、MHI 拨号继续使用上游 `quectel-CM` 的 APN 处理；此 AT �
 
 `files/etc/init.d/photonicat-qmodem-ipv6` 在首启时启用，独立脚本 `files/usr/sbin/photonicat-qmodem-ipv6-watchdog` 每 30 秒检查所有 QModem 双栈模组。仅当 IPv4 接口已运行至少 90 秒、IPv4 公网探测正常、对应 IPv6 接口存在，且该模组本次开机曾实测 IPv6 连通时才恢复，避免无 IPv6 业务的卡反复重启。IPv6 缺少默认路由、全局地址或两个探测目标均不通，连续三次才尝试 `ubus renew`；再连续失败且超过 90 秒，才仅重启 IPv6 接口。重启有 300 秒冷却，状态只放 `/var/run`，不改动 IPv4 路由和 mwan3。
 
+有前缀委派时，`ipv6-prefix` 剩余有效期不超过 300 秒会尝试提前续约；所有已知前缀过期且连续检测失败时沿用上述恢复流程。已弃用但尚有效的前缀不会单独触发接口重启。守护进程和手工 `--once` 共用非阻塞锁；上游 AT 拨号中的 `rdisc6`、`ndisc6` 仍按原周期探测，但同网卡的探测进程未结束时不再重复启动。
+
 设置 `qmodem.<模组段>.photonicat_ipv6_recover=0` 可关闭单个模组的 IPv6 检测，`qmodem.main.photonicat_ipv6_recover=0` 可整体关闭。纯 IPv6 模组没有 IPv4 健康参考，此脚本不会操作它们。Fibocom 和 Quectel 映射仅替换已知中国运营商代码的展示文本，未知代码原样显示。QModem Monitor 是独立的网络监测及恢复组件，本方案没有启用它，也不会自动重拨整个模组。
 
 ## 驱动范围
@@ -61,4 +64,4 @@ QMI、MBIM、MHI 拨号继续使用上游 `quectel-CM` 的 APN 处理；此 AT �
 
 FM350 的 USB RNDIS 使用 `rndis_host`，USB T99W368 的 MBIM 使用 `cdc_mbim`。本次切换扫描和 AT 设置不代表“拨号成功但无网络”已经真机验证修复。
 
-回归检查：[自动 APN](../../scripts/tests/test_qmodem_auto_apn.sh) · [USB 初始化与热插拔](../../scripts/tests/test_qmodem_usb.sh) · [IPv6 故障恢复](../../scripts/tests/test_qmodem_ipv6_watchdog.sh) · [计时与运行源码校验](../../scripts/tests/test_qmodem_clock.sh)。源码校验只允许计时、USB 扫描范围、指定默认值、自动 APN 接入和 Fibocom/Quectel 显示映射，其余运行源码保持官方版本；普通提交不会触发编译。
+回归检查：[自动 APN](../../scripts/tests/test_qmodem_auto_apn.sh) · [USB 初始化与热插拔](../../scripts/tests/test_qmodem_usb.sh) · [IPv6 故障恢复](../../scripts/tests/test_qmodem_ipv6_watchdog.sh) · [计时与运行源码校验](../../scripts/tests/test_qmodem_clock.sh)。源码校验只允许计时、USB 扫描范围、指定默认值、自动 APN 接入、IPv6 探测去重和 Fibocom/Quectel 显示映射，其余运行源码保持官方版本；普通提交不会触发编译。
