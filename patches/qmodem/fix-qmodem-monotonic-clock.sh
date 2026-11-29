@@ -40,8 +40,8 @@ pc_awk '
 function count(s,t, n,p) { n=0; while((p=index(s,t))) { n++; s=substr(s,p+length(t)) } return n }
 BEGIN { RS="\0"; ORS=""; old="time(NULL)"; new="monotonic_seconds()" }
 {
-    if (count($0,old)==0 && count($0,new)==6) { print; next }
-    if (count($0,old)!=6 || count($0,new)!=0) exit 1
+    if (count($0,old)==0 && (count($0,new)==4 || count($0,new)==6)) { print; next }
+    if ((count($0,old)!=4 && count($0,old)!=6) || count($0,new)!=0) exit 1
     s=$0
     while((p=index(s,old))) { printf "%s%s",substr(s,1,p-1),new; s=substr(s,p+length(old)) }
     printf "%s",s
