@@ -41,16 +41,19 @@ elif [[ $mode == runtime ]]; then
     defaults=application/qmodem/files/etc/uci-defaults/99-qmodem-usb
     dial=application/qmodem/files/usr/share/qmodem/modem_dial.sh
     fm350=application/qmodem/files/usr/share/qmodem/fixes/fm350-auto-apn.sh
+    fibocom=application/qmodem/files/usr/share/qmodem/vendor/fibocom.sh
+    quectel=application/qmodem/files/usr/share/qmodem/vendor/quectel.sh
     git -C "$root/feeds/qmodem" diff --exit-code HEAD -- \
         application/qmodem application/modem_scan application/quectel_CM_5G_M driver \
-        ":!$scanner" ":!$init" ":!$hotplug" ":!$defaults" ":!$dial" ":!$fm350"
+        ":!$scanner" ":!$init" ":!$hotplug" ":!$defaults" ":!$dial" ":!$fm350" \
+        ":!$fibocom" ":!$quectel"
     tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-    for path in "$scanner" "$init" "$hotplug" "$dial"; do
+    for path in "$scanner" "$init" "$hotplug" "$dial" "$fibocom" "$quectel"; do
         mkdir -p "$tmp/expected/$(dirname "$path")"
         git -C "$root/feeds/qmodem" show "HEAD:$path" > "$tmp/expected/$path"
     done
     sh "$(dirname "$0")/../../patches/qmodem/apply.sh" "$tmp/expected"
-    for path in "$scanner" "$init" "$hotplug" "$defaults" "$dial" "$fm350"; do
+    for path in "$scanner" "$init" "$hotplug" "$defaults" "$dial" "$fm350" "$fibocom" "$quectel"; do
         cmp -s "$tmp/expected/$path" "$root/feeds/qmodem/$path" || {
             echo "::error::QModem 存在限定修复之外的改动：$path" >&2; exit 1;
         }

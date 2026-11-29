@@ -6,3 +6,4 @@ feed=${1:?需要 QModem Feed 目录}
 sh "$directory/fix-qmodem-monotonic-clock.sh" "$feed"
 sh "$directory/fix-qmodem-usb.sh" "$feed"
 sh "$directory/fix-fm350-auto-apn.sh" "$feed"
+sh "$directory/fix-qmodem-isp-name.sh" "$feed"

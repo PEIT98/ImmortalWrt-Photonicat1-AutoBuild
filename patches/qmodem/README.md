@@ -1,6 +1,6 @@
 # QModem USB 适配
 
-模组插槽仅使用 USB；M.2 E-key 的 PCIe 用于 Wi-Fi。QModem 基于官方 `stable`，扫描和 AT 工具设置参考西瓜皮项目的 [首启脚本](https://github.com/zzzz0317/immortalwrt-xgp-auto-build/blob/127c70512101b870ea481850cb6357311a65f8ac/files/etc/uci-defaults/zzzz-custom)。保留 Next、Generic 界面；仅 FM350 自动 APN 模式在拨号前读取当前 PDP 的 APN。
+模组插槽仅使用 USB；M.2 E-key 的 PCIe 用于 Wi-Fi。QModem 基于官方 `stable`，扫描和 AT 工具设置参考西瓜皮项目的 [首启脚本](https://github.com/zzzz0317/immortalwrt-xgp-auto-build/blob/127c70512101b870ea481850cb6357311a65f8ac/files/etc/uci-defaults/zzzz-custom)。保留 Next、Generic 界面；仅 FM350 自动 APN 模式在拨号前读取当前 PDP 的 APN。FM350 IPv6 掉线恢复是光影猫独立服务，不改变官方拨号流程。
 
 ## 文件与调用
 
@@ -11,6 +11,7 @@
 | [fix-qmodem-usb.sh](fix-qmodem-usb.sh) | 原生开机延时扫描限定为 USB，网卡热插拔跳过 PCIe，安装下方默认值 |
 | [fix-fm350-auto-apn.sh](fix-fm350-auto-apn.sh) | 构建时在上游 AT 拨号入口接入 FM350 专用 APN 片段 |
 | [fm350-auto-apn.sh](fm350-auto-apn.sh) | 安装至 QModem 的 fixes 目录，只在 FM350 自动 APN 模式读取当前 PDP；不写入 UCI |
+| [fix-qmodem-isp-name.sh](fix-qmodem-isp-name.sh) | 映射 Fibocom、Quectel 已知运营商代码，仅影响 SIM 信息显示 |
 | [usb-defaults.sh](usb-defaults.sh) | 安装为 `/etc/uci-defaults/99-qmodem-usb`，首启设置原生扫描和 AT 工具 |
 
 从仓库根目录执行：
@@ -38,6 +39,12 @@ sh patches/qmodem/apply.sh immortalwrt/feeds/qmodem
 
 只在 QModem 识别为 FM350 / FM350-GL，且 APN 为空或 auto、PDP 索引有效时生效。依次查当前 PDP 的 CGDCONT、CGCONTRDP，再按已知国内运营商 IMSI 选择 cmnet、3gnet、ctnet；过滤 IMS、SOS 等非数据 APN。手动 APN 原样保留，其他模组不额外发送 AT 命令。未取得可用 APN 时交由上游拨号处理。
 
+## FM350 IPv6 恢复与运营商显示
+
+`files/etc/init.d/photonicat-qmodem-ipv6` 在首启时启用，独立脚本 `files/usr/sbin/photonicat-qmodem-ipv6-watchdog` 每 30 秒检查 FM350。仅当 IPv4 接口已运行至少 90 秒、IPv4 公网探测正常、对应 IPv6 接口存在，且本次开机曾实测 IPv6 连通时才恢复，避免无 IPv6 业务的卡反复重启。IPv6 缺少默认路由、全局地址或两个探测目标均不通，连续三次才尝试 `ubus renew`；再连续失败且超过 90 秒，才仅重启 IPv6 接口。重启有 300 秒冷却，状态只放 `/var/run`，不改动 IPv4 路由和 mwan3。
+
+其它模组可通过 `uci set qmodem.<模组段>.photonicat_ipv6_recover='1'; uci commit qmodem` 按需开启；设置 `0` 可关闭某个 FM350 的检测，`qmodem.main.photonicat_ipv6_recover=0` 可整体关闭。Fibocom 和 Quectel 映射仅替换已知中国运营商代码的展示文本，未知代码原样显示。QModem Monitor 是独立的网络监测及恢复组件，本方案没有启用它，也不会自动重拨整个模组。
+
 ## 驱动范围
 
 驱动选择集中在 [photonicat1.config](../../photonicat1.config)，由 [verify-config.sh](../../scripts/checks/verify-config.sh) 在 `make defconfig` 后核对。
@@ -52,4 +59,4 @@ sh patches/qmodem/apply.sh immortalwrt/feeds/qmodem
 
 FM350 的 USB RNDIS 使用 `rndis_host`，USB T99W368 的 MBIM 使用 `cdc_mbim`。本次切换扫描和 AT 设置不代表“拨号成功但无网络”已经真机验证修复。
 
-回归检查：[FM350 自动 APN](../../scripts/tests/test_qmodem_fm350_apn.sh) · [USB 初始化与热插拔](../../scripts/tests/test_qmodem_usb.sh) · [计时与运行源码校验](../../scripts/tests/test_qmodem_clock.sh)。源码校验只允许计时、USB 扫描范围、指定默认值及 FM350 自动 APN 接入，其余运行源码保持官方版本；普通提交不会触发编译。
+回归检查：[FM350 自动 APN](../../scripts/tests/test_qmodem_fm350_apn.sh) · [USB 初始化与热插拔](../../scripts/tests/test_qmodem_usb.sh) · [IPv6 故障恢复](../../scripts/tests/test_qmodem_ipv6_watchdog.sh) · [计时与运行源码校验](../../scripts/tests/test_qmodem_clock.sh)。源码校验只允许计时、USB 扫描范围、指定默认值、FM350 自动 APN 接入和 Fibocom/Quectel 显示映射，其余运行源码保持官方版本；普通提交不会触发编译。

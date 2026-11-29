@@ -1,0 +1,6 @@
+#!/bin/sh
+# Enable FM350 IPv6 recovery after the first boot has created QModem interfaces.
+[ -x /etc/init.d/photonicat-qmodem-ipv6 ] || exit 1
+/etc/init.d/photonicat-qmodem-ipv6 enable
+/etc/init.d/photonicat-qmodem-ipv6 start
+exit 0
