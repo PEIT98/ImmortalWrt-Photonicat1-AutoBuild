@@ -1,6 +1,6 @@
 #!/bin/sh
 # Recover only a QModem IPv6 interface after sustained loss on a healthy IPv4 modem.
-# FM350 is enabled by default; other modem sections require photonicat_ipv6_recover=1.
+# All QModem modem sections are eligible; each can opt out with photonicat_ipv6_recover=0.
 
 state_root=${PWRT_IPV6_STATE_ROOT:-/var/run/photonicat-qmodem-ipv6}
 interval=30
@@ -27,10 +27,7 @@ check_modem() {
     id=$1
     case "$id" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
     [ "$(uci -q get qmodem.main.photonicat_ipv6_recover)" != 0 ] || return 0
-    option=$(uci -q get "qmodem.$id.photonicat_ipv6_recover")
-    [ "$option" != 0 ] || return 0
-    model=$(uci -q get "qmodem.$id.name" | tr 'A-Z' 'a-z')
-    case "$model" in *fm350*) ;; *) [ "$option" = 1 ] || return 0 ;; esac
+    [ "$(uci -q get "qmodem.$id.photonicat_ipv6_recover")" != 0 ] || return 0
 
     alias=$(uci -q get "qmodem.$id.alias")
     case "$alias" in ''|'-') alias=$id ;; esac

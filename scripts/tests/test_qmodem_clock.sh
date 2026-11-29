@@ -12,6 +12,11 @@ setup() {
     git -C "$FEED" show HEAD:application/qmodem/files/etc/init.d/qmodem_init > "$TEST_TMP/feed/application/qmodem/files/etc/init.d/qmodem_init"
     mkdir -p "$TEST_TMP/feed/application/qmodem/files/usr/share/qmodem"
     git -C "$FEED" show HEAD:application/qmodem/files/usr/share/qmodem/modem_dial.sh > "$TEST_TMP/feed/application/qmodem/files/usr/share/qmodem/modem_dial.sh"
+    mkdir -p "$TEST_TMP/feed/application/qmodem/files/usr/share/qmodem/vendor"
+    local vendor
+    for vendor in fibocom quectel; do
+        git -C "$FEED" show "HEAD:application/qmodem/files/usr/share/qmodem/vendor/$vendor.sh" > "$TEST_TMP/feed/application/qmodem/files/usr/share/qmodem/vendor/$vendor.sh"
+    done
     mkdir -p "$TEST_TMP/feed/application/qmodem/files/etc/hotplug.d/net"
     git -C "$FEED" show HEAD:application/qmodem/files/etc/hotplug.d/net/20-modem-net > "$TEST_TMP/feed/application/qmodem/files/etc/hotplug.d/net/20-modem-net"
     scanner="$src/modem_scand.c"
@@ -88,11 +93,11 @@ test_runtime_check_allows_only_the_expected_qmodem_fixes() {
     printf '\n# unexpected dial change\n' >> "$dial"
     reject bash "$check" runtime "$TEST_TMP/root"
     cp "$TEST_TMP/valid-dial" "$dial"
-    local fm350="$feed/application/qmodem/files/usr/share/qmodem/fixes/fm350-auto-apn.sh"
-    cp "$fm350" "$TEST_TMP/valid-fm350"
-    printf '\n# unexpected FM350 APN change\n' >> "$fm350"
+    local auto_apn="$feed/application/qmodem/files/usr/share/qmodem/fixes/auto-apn.sh"
+    cp "$auto_apn" "$TEST_TMP/valid-auto-apn"
+    printf '\n# unexpected auto APN change\n' >> "$auto_apn"
     reject bash "$check" runtime "$TEST_TMP/root"
-    cp "$TEST_TMP/valid-fm350" "$fm350"
+    cp "$TEST_TMP/valid-auto-apn" "$auto_apn"
     cp "$scanner" "$TEST_TMP/valid-scanner"
     printf '\n/* unexpected scanner change */\n' >> "$scanner"
     reject bash "$check" runtime "$TEST_TMP/root"

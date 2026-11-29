@@ -15,7 +15,7 @@ case "$*" in
     '-q show qmodem') echo 'qmodem.6_1=modem-device' ;;
     '-q get qmodem.6_1.name') echo "$PWRT_TEST_MODEL" ;;
     '-q get network.6_1v6') echo interface ;;
-    '-q get qmodem.6_1.photonicat_ipv6_recover') [ "${PWRT_TEST_OPT:-}" = 1 ] && echo 1 || : ;;
+    '-q get qmodem.6_1.photonicat_ipv6_recover') [ -z "${PWRT_TEST_OPT:-}" ] || echo "$PWRT_TEST_OPT" ;;
 esac
 SH
 cat > "$tmp/bin/ubus" <<'SH'
@@ -72,7 +72,8 @@ PWRT_TEST_V4=1; export PWRT_TEST_V4
 PWRT_TEST_MODEL=rm520n-gl; export PWRT_TEST_MODEL
 check; check; check
 expect renew 0
-PWRT_TEST_MODEL=fm350-gl; export PWRT_TEST_MODEL
+# RM520N is monitored by default once it has demonstrated working IPv6.
+PWRT_TEST_MODEL=rm520n-gl; export PWRT_TEST_MODEL
 check; check; check
 expect renew 0
 PWRT_TEST_V6=1; export PWRT_TEST_V6
@@ -94,4 +95,8 @@ expect renew 1
 PWRT_TEST_V6=1; export PWRT_TEST_V6
 check
 [ "$(cat "$tmp/state/6_1/failures")" = 0 ]
-echo 'PASS FM350 IPv4 gate, consecutive failures, renew, IPv6-only restart, cooldown and recovery'
+PWRT_TEST_OPT=0; export PWRT_TEST_OPT
+PWRT_TEST_V6=0; export PWRT_TEST_V6
+check; check; check
+expect renew 1
+echo 'PASS multi-modem IPv4 gate, consecutive failures, renew, IPv6-only restart, cooldown and opt-out'
