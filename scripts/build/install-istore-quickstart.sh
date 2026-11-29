@@ -26,6 +26,7 @@ test -f "$LUCI/Makefile"
 test -f "$LUCI/luasrc/controller/quickstart.lua"
 test -f "$LUCI/root/usr/share/luci/menu.d/luci-app-quickstart.json"
 test -f "$LUCI/htdocs/luci-static/quickstart/index.js"
+test -f "$LUCI/htdocs/luci-static/quickstart/app.js"
 grep -Fq 'PKG_NAME:=quickstart' "$BACKEND/Makefile"
 grep -Fq '    if luci.sys.call("pgrep quickstart >/dev/null") == 0 then' "$LUCI/luasrc/controller/quickstart.lua" || {
   echo '::error::官方 QuickStart 菜单进程守卫已变更，停止集成' >&2
@@ -54,11 +55,11 @@ for marker in \
     exit 1
   }
 done
-grep -Fq '/devicemanagement' "$LUCI/htdocs/luci-static/quickstart/index.js" || {
+grep -Fq '/devicemanagement' "$LUCI/htdocs/luci-static/quickstart/app.js" || {
   echo '::error::官方 QuickStart 局域网设备页面已变更，停止集成' >&2
   exit 1
 }
-grep -Fq '/lanctrl/listDevices/' "$LUCI/htdocs/luci-static/quickstart/index.js" || {
+grep -Fq '/lanctrl/listDevices/' "$LUCI/htdocs/luci-static/quickstart/app.js" || {
   echo '::error::官方 QuickStart 局域网设备接口已变更，停止集成' >&2
   exit 1
 }

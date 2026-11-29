@@ -3,7 +3,7 @@
 set -eu
 
 package=${1:?需要 luci-app-quickstart 构建目录}
-bundle="$package/htdocs/luci-static/quickstart/index.js"
+bundle="$package/htdocs/luci-static/quickstart/app.js"
 proxy="$package/luasrc/controller/istore_backend.lua"
 init="${package%/luci-app-quickstart}/quickstart/files/quickstart.init"
 test -f "$bundle" && test -f "$proxy" && test -f "$init"
@@ -11,16 +11,16 @@ test -f "$bundle" && test -f "$proxy" && test -f "$init"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-# 上游为压缩过的单文件 JS；匹配必须唯一，上游变更则停止构建。
+# 上游入口 index.js 现加载 app.js；切源卡片在 app.js 中，匹配必须唯一。
 perl -0777 -pe '
   BEGIN {
-    $menu = q|t("div",{class:"item",style:{backgroundColor:"#fbf5fa"},onClick:_},[Y(Za,{color:"#f6339a",class:"icon"}),t("span",null,i(e(n)("\u8F6F\u4EF6\u6E90\u914D\u7F6E")),1)])|;
-    $button = q|t("div",a8,[t("button",{class:"btn-pink",onClick:b},i(e(n)("\u8F6F\u4EF6\u6E90\u914D\u7F6E")),1)])|;
+    $card = q|,{id:"tool-source",zh:"软件源配置",en:"Software sources",detail:"软件包镜像",detailEn:"Package mirrors",glyph:"layers",path:"",kind:"tool",tone:"violet",tool:"source"}|;
+    $favorite = q|,"tool-source"|;
   }
-  $a = s/\Q$menu\E/D("",!0)/g;
-  $b = s/\Q$button\E/D("",!0)/g;
+  $a = s/\Q$card\E//g;
+  $b = s/\Q$favorite\E//g;
   END { die "QuickStart 软件源入口已变化\n" unless $a == 1 && $b == 1 }
-' "$bundle" > "$tmp/index.js"
+' "$bundle" > "$tmp/app.js"
 
 awk '
   /^function istore_backend\(\)/ {
@@ -54,6 +54,6 @@ awk '
 
 if command -v luac >/dev/null 2>&1; then luac -p "$tmp/istore_backend.lua"; fi
 sh -n "$tmp/quickstart.init"
-cp "$tmp/index.js" "$bundle"
+cp "$tmp/app.js" "$bundle"
 cp "$tmp/istore_backend.lua" "$proxy"
 cp "$tmp/quickstart.init" "$init"
